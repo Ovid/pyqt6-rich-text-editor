@@ -136,7 +136,7 @@ class MegasolidCodeEditor( MegasolidEditor ):
         self.blends = []
 
         self.timer = QTimer()
-        self.timer.timeout.connect(self.loop)
+        self.timer.timeout.connect(self.do_syntax_hl)
         self.timer.start(3000)
         self.prev_html = None
         self.use_syntax_highlight = True
@@ -155,6 +155,10 @@ class MegasolidCodeEditor( MegasolidEditor ):
         act.triggered.connect( self.run_script )
         self.format_toolbar.addAction(act)
 
+        self.extra_syms = {}
+        self.extra_syms_style = {}
+        self.on_sym_clicked = {}
+        self.on_syntax_highlight_post = None
 
         if sys.platform=='win32' and not os.path.isdir('/tmp'):
             os.mkdir('/tmp')
@@ -246,7 +250,7 @@ class MegasolidCodeEditor( MegasolidEditor ):
     OBJ_TABLE = '▦' #'\x00'
     #OBJ_BLEND = '🮵'  ## no font on MS Windows for this :(
     BLEND_SYMS = 'ก ข ฃ ค ฅ ฆ ง จ ฉ ช ฌ ญ ฎ ฐ ฑ ฒ ณ ต ถ ธ ฤ ป ผ ฝ ฟ ภ ย ล ฦ ว ศ ษ ส ห ฬ อ ฮ ฯ'.split()
-    def loop(self):
+    def do_syntax_hl(self):
         if not self.use_syntax_highlight:
             return
         h = self.editor.toHtml()
@@ -295,7 +299,7 @@ class MegasolidCodeEditor( MegasolidEditor ):
                     anchor.appendChild(doc.createTextNode(self.OBJ_TABLE))
                     nodes.append(anchor)
                     tab_index += 1
-                elif tok in self.BLEND_SYMS:
+                elif type(tok) is str and tok in self.BLEND_SYMS:
                     info = self.blends[blend_index]
                     anchor = doc.createElement('a')
                     anchor.setAttribute('href', 'BLENDER:%s' % blend_index)
@@ -310,6 +314,16 @@ class MegasolidCodeEditor( MegasolidEditor ):
                         anchor.appendChild(img)
                     nodes.append(anchor)
                     blend_index += 1
+                elif type(tok) is str and tok in self.extra_syms:
+                    anchor = doc.createElement('a')
+                    anchor.setAttribute('href', tok)
+                    if tok in self.extra_syms_style:
+                        anchor.setAttribute('style', self.extra_syms_style[tok])
+                    else:
+                        anchor.setAttribute('style', 'color:cyan; font-size:32px;')
+                    anchor.appendChild(doc.createTextNode(tok))
+                    nodes.append(anchor)
+
                 elif tok==self.OBJ_REP:
                     src = images[ img_index ]
                     if src in skip_imgs:
@@ -360,19 +374,29 @@ class MegasolidCodeEditor( MegasolidEditor ):
             o = []
             lines = []
             for idx, ln in enumerate(html.split('<br/>')):
-                if '{' in ln and ln.count('{')==ln.count('}'):
+                if '{' in ln and ln.count('{')==ln.count('}') and ln.index('{') < ln.index('}'):
                     ln = ln.replace('{', '{<u style="background-color:blue">')
                     ln = ln.replace('}', '</u>}')
                 o.append(ln)
                 lines.append(str(idx+1))
-            self.line_counts.setText( "<p style='line-height: 1.1;'>%s</p>" % '<br/>'.join(lines))
+
+            ## TODO: this is just a quick fix, this should be synced with the scroll bar of the text widget
+            if len(lines) <= 32:
+                self.line_counts.setText( "<p style='line-height: 1.1;'>%s</p>" % '<br/>'.join(lines))
+            else:
+                lines = lines[:32] + ['...', str(len(lines))]
+                self.line_counts.setText( "<p style='line-height: 1.1;'>%s</p>" % '<br/>'.join(lines))
             html = '<br/>'.join(o)
 
             html = html.replace('[', '[<b style="background-color:purple">')
             html = html.replace(']', '</b>]')
 
-            html = html.replace('(', '<i style="background-color:black">(')
-            html = html.replace(')', ')</i>')
+            if html.count('(')==html.count(')'):
+                html = html.replace('(', '<i style="background-color:gray; color:black">(')
+                html = html.replace(')', ')</i>')
+
+            if self.on_syntax_highlight_post:
+                html = self.on_syntax_highlight_post(html)
 
             self.editor.setHtml(html)
             self.prev_html = self.editor.toHtml()
@@ -565,7 +589,7 @@ class MegasolidCodeEditor( MegasolidEditor ):
 
         return info
 
-    def on_link_clicked(self, url):
+    def on_link_clicked(self, url, evt):
         print('clicked:', url)
         if url.isdigit():
             index = int(url)
@@ -579,6 +603,9 @@ class MegasolidCodeEditor( MegasolidEditor ):
             url = info['URL']
             clear_layout(self.images_layout)
             self.images_layout.addWidget(self.blend_to_qt(info))
+
+        elif url in self.on_sym_clicked:
+            self.on_sym_clicked[url](url)
 
         elif url in self.qimages:
             qlab = QLabel()
