@@ -540,20 +540,13 @@ class MegasolidEditor(QMainWindow):
 
         self.italic_action.setChecked(self.editor.fontItalic())
         self.underline_action.setChecked(self.editor.fontUnderline())
-        self.bold_action.setChecked(self.editor.fontWeight() == QFont.bold)
+        self.bold_action.setChecked(self.editor.fontWeight() == QFont.Weight.Bold)
 
-        self.align_left_action.setChecked(
-            self.editor.alignment() == Qt.AlignmentFlag.AlignLeft
-        )
-        self.align_center_action.setChecked(
-            self.editor.alignment() == Qt.AlignmentFlag.AlignCenter
-        )
-        self.alignr_action.setChecked(
-            self.editor.alignment() == Qt.AlignmentFlag.AlignRight
-        )
-        self.align_justify_action.setChecked(
-            self.editor.alignment() == Qt.AlignmentFlag.AlignJustify
-        )
+        alignment = self.editor.alignment()
+        self.align_left_action.setChecked(bool(alignment & Qt.AlignmentFlag.AlignLeft))
+        self.align_center_action.setChecked(bool(alignment & Qt.AlignmentFlag.AlignHCenter))
+        self.alignr_action.setChecked(bool(alignment & Qt.AlignmentFlag.AlignRight))
+        self.align_justify_action.setChecked(bool(alignment & Qt.AlignmentFlag.AlignJustify))
 
         self.block_signals(self._format_actions, False)
 
